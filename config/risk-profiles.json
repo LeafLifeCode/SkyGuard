@@ -1,0 +1,123 @@
+{
+  "_comment": "SkyGuard Risk Monitor — Aircraft Risk Profiles & Scoring Configuration. All weights and thresholds are experimental and for research/situational-awareness only.",
+  "version": "1.0.0",
+  "defaultProfile": "passenger",
+  "dataQuality": {
+    "_comment": "Penalties and confidence calculation for non-ADS-B sources, low integrity (NIC/NACp/SIL), and stale positions.",
+    "stalePosSecondsWarning": 15,
+    "stalePosSecondsCritical": 45,
+    "lowNicThreshold": 6,
+    "lowNacPThreshold": 7,
+    "lowSilThreshold": 2,
+    "mlatConfidencePenalty": 25,
+    "tisbConfidencePenalty": 20,
+    "staleWarningPenalty": 15,
+    "staleCriticalPenalty": 35,
+    "lowIntegrityPenalty": 15,
+    "minRiskMultiplierForLowConfidence": 0.45
+  },
+  "profiles": {
+    "passenger": {
+      "id": "passenger",
+      "label": "Passenger Flight",
+      "description": "Commercial airliners and regional passenger jets (default profile).",
+      "speedEnvelopeKnots": { "minAirborne": 130, "maxNormal": 540, "hardOverspeed": 590 },
+      "verticalRateFpm": { "maxNormalClimb": 4200, "maxNormalDescent": -3800, "extremeDescent": -5500 },
+      "altitudeBandsFt": { "lowAltitudeThreshold": 3000, "lowAltHighDescentFpm": -1800, "cruiseFloor": 18000 },
+      "deviationThresholds": { "altDeltaFt": 1800, "speedDeltaKnots": 45, "trackDeltaDeg": 45, "circlingCumulativeDeg": 240 },
+      "weights": {
+        "emergencySquawk": 85,
+        "abnormalVerticalRate": 28,
+        "lowAltHighDescent": 32,
+        "suddenDeviation": 22,
+        "speedEnvelope": 20,
+        "erraticPath": 18
+      }
+    },
+    "cargo": {
+      "id": "cargo",
+      "label": "Cargo",
+      "description": "Dedicated freighters and heavy cargo transport aircraft.",
+      "speedEnvelopeKnots": { "minAirborne": 135, "maxNormal": 530, "hardOverspeed": 580 },
+      "verticalRateFpm": { "maxNormalClimb": 3600, "maxNormalDescent": -3500, "extremeDescent": -5000 },
+      "altitudeBandsFt": { "lowAltitudeThreshold": 3000, "lowAltHighDescentFpm": -1700, "cruiseFloor": 18000 },
+      "deviationThresholds": { "altDeltaFt": 1600, "speedDeltaKnots": 40, "trackDeltaDeg": 40, "circlingCumulativeDeg": 240 },
+      "weights": {
+        "emergencySquawk": 85,
+        "abnormalVerticalRate": 28,
+        "lowAltHighDescent": 32,
+        "suddenDeviation": 22,
+        "speedEnvelope": 20,
+        "erraticPath": 18
+      }
+    },
+    "private_ga": {
+      "id": "private_ga",
+      "label": "Private / General Aviation",
+      "description": "Business jets, private turboprops, and general aviation aircraft.",
+      "speedEnvelopeKnots": { "minAirborne": 70, "maxNormal": 490, "hardOverspeed": 540 },
+      "verticalRateFpm": { "maxNormalClimb": 3500, "maxNormalDescent": -3200, "extremeDescent": -4500 },
+      "altitudeBandsFt": { "lowAltitudeThreshold": 2000, "lowAltHighDescentFpm": -1400, "cruiseFloor": 10000 },
+      "deviationThresholds": { "altDeltaFt": 1200, "speedDeltaKnots": 35, "trackDeltaDeg": 55, "circlingCumulativeDeg": 290 },
+      "weights": {
+        "emergencySquawk": 85,
+        "abnormalVerticalRate": 26,
+        "lowAltHighDescent": 34,
+        "suddenDeviation": 20,
+        "speedEnvelope": 18,
+        "erraticPath": 16
+      }
+    },
+    "helicopter": {
+      "id": "helicopter",
+      "label": "Helicopter",
+      "description": "Rotorcraft operating at low altitudes with frequent hover and tight turns.",
+      "speedEnvelopeKnots": { "minAirborne": 0, "maxNormal": 175, "hardOverspeed": 210 },
+      "verticalRateFpm": { "maxNormalClimb": 2200, "maxNormalDescent": -2000, "extremeDescent": -3000 },
+      "altitudeBandsFt": { "lowAltitudeThreshold": 800, "lowAltHighDescentFpm": -1100, "cruiseFloor": 3000 },
+      "deviationThresholds": { "altDeltaFt": 800, "speedDeltaKnots": 35, "trackDeltaDeg": 90, "circlingCumulativeDeg": 360 },
+      "weights": {
+        "emergencySquawk": 85,
+        "abnormalVerticalRate": 26,
+        "lowAltHighDescent": 34,
+        "suddenDeviation": 18,
+        "speedEnvelope": 18,
+        "erraticPath": 10
+      }
+    },
+    "military": {
+      "id": "military",
+      "label": "Military / Government",
+      "description": "Tactical, patrol, tanker, and government aircraft with wider maneuver envelopes.",
+      "speedEnvelopeKnots": { "minAirborne": 100, "maxNormal": 650, "hardOverspeed": 780 },
+      "verticalRateFpm": { "maxNormalClimb": 8000, "maxNormalDescent": -7000, "extremeDescent": -10000 },
+      "altitudeBandsFt": { "lowAltitudeThreshold": 1500, "lowAltHighDescentFpm": -2500, "cruiseFloor": 15000 },
+      "deviationThresholds": { "altDeltaFt": 2500, "speedDeltaKnots": 75, "trackDeltaDeg": 85, "circlingCumulativeDeg": 360 },
+      "weights": {
+        "emergencySquawk": 85,
+        "abnormalVerticalRate": 22,
+        "lowAltHighDescent": 26,
+        "suddenDeviation": 18,
+        "speedEnvelope": 16,
+        "erraticPath": 10
+      }
+    },
+    "light_piston": {
+      "id": "light_piston",
+      "label": "Light / Small Piston",
+      "description": "Single- and light twin-engine piston trainers and sport aircraft.",
+      "speedEnvelopeKnots": { "minAirborne": 45, "maxNormal": 185, "hardOverspeed": 225 },
+      "verticalRateFpm": { "maxNormalClimb": 1800, "maxNormalDescent": -1600, "extremeDescent": -2600 },
+      "altitudeBandsFt": { "lowAltitudeThreshold": 1500, "lowAltHighDescentFpm": -1000, "cruiseFloor": 5500 },
+      "deviationThresholds": { "altDeltaFt": 750, "speedDeltaKnots": 25, "trackDeltaDeg": 60, "circlingCumulativeDeg": 310 },
+      "weights": {
+        "emergencySquawk": 85,
+        "abnormalVerticalRate": 28,
+        "lowAltHighDescent": 35,
+        "suddenDeviation": 22,
+        "speedEnvelope": 22,
+        "erraticPath": 14
+      }
+    }
+  }
+}

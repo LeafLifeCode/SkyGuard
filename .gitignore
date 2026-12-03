@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+.venv/
+
+# Build output
+dist/
+build/
+.vite/
+coverage/
+.wrangler/
+
+# Secrets & environment
+.env
+.env.*
+!.env.example
+credentials.json
+**/credentials.json
+*.pem
+*.key
+
+# Runtime state, logs & caches
+data/quota-state.json
+*quota-state*.json
+*.log
+logs/
+*.cache
+.cache/
+.setup-cache/
+.setup-cache
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+*~

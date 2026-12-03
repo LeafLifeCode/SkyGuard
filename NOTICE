@@ -1,0 +1,39 @@
+SkyGuard Risk Monitor — Data Attribution & Licensing Notice
+==============================================================
+
+1. Software License
+-------------------
+The source code of SkyGuard Risk Monitor is licensed under the MIT License
+(see LICENSE).
+
+2. adsb.lol Live & Exported Flight Data (ODbL 1.0)
+--------------------------------------------------
+Live aircraft telemetry may be sourced from adsb.lol (https://api.adsb.lol).
+Data (c) adsb.lol contributors, licensed under the Open Database License (ODbL) 1.0:
+https://opendatacommons.org/licenses/odbl/1-0/
+
+Under the ODbL 1.0:
+- You are free to share, create, and adapt the database as long as you attribute
+  the adsb.lol contributors.
+- Share-Alike requirement: Any derivative database you create or publicly use
+  from this data—including exported CSV flight logs or recorded telemetry
+  datasets—MUST also be shared under the ODbL 1.0 (or a compatible license).
+
+3. OpenSky Network Data Terms
+-----------------------------
+Live state vectors may be sourced from The OpenSky Network
+(https://opensky-network.org/).
+Data (c) The OpenSky Network, subject to OpenSky's Terms of Use for
+non-commercial research, educational, and open-source situational-awareness use:
+https://opensky-network.org/about/terms-of-use
+
+4. Optional Weather Data (CC BY 4.0)
+------------------------------------
+Optional surface weather context is sourced from Open-Meteo
+(https://open-meteo.com/), licensed under CC BY 4.0.
+
+5. Disclaimer
+-------------
+SkyGuard Risk Monitor is a research and situational-awareness tool only.
+It is NOT certified for operational, safety-critical, air-traffic-control,
+or emergency-response use. It cannot contact rescue services.

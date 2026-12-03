@@ -1,0 +1,68 @@
+{
+  "region": "india",
+  "label": "India Airspace",
+  "defaultCenter": {
+    "lat": 20.5937,
+    "lon": 78.9629
+  },
+  "staggerDelayMs": 1000,
+  "cacheTtlMs": 12000,
+  "tiles": [
+    {
+      "id": "delhi",
+      "name": "Delhi",
+      "lat": 28.6139,
+      "lon": 77.209,
+      "radiusNm": 250
+    },
+    {
+      "id": "mumbai",
+      "name": "Mumbai",
+      "lat": 19.076,
+      "lon": 72.8777,
+      "radiusNm": 250
+    },
+    {
+      "id": "chennai",
+      "name": "Chennai",
+      "lat": 13.0827,
+      "lon": 80.2707,
+      "radiusNm": 250
+    },
+    {
+      "id": "kolkata",
+      "name": "Kolkata",
+      "lat": 22.5726,
+      "lon": 88.3639,
+      "radiusNm": 250
+    },
+    {
+      "id": "bengaluru",
+      "name": "Bengaluru",
+      "lat": 12.9716,
+      "lon": 77.5946,
+      "radiusNm": 250
+    },
+    {
+      "id": "hyderabad",
+      "name": "Hyderabad",
+      "lat": 17.385,
+      "lon": 78.4867,
+      "radiusNm": 250
+    },
+    {
+      "id": "ahmedabad",
+      "name": "Ahmedabad",
+      "lat": 23.0225,
+      "lon": 72.5714,
+      "radiusNm": 250
+    },
+    {
+      "id": "madurai",
+      "name": "Madurai",
+      "lat": 9.9252,
+      "lon": 78.1198,
+      "radiusNm": 200
+    }
+  ]
+}

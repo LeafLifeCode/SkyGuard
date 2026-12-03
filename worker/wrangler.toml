@@ -1,0 +1,9 @@
+name = "skyguard-risk-monitor-api"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+
+[vars]
+ADSB_LOL_BASE_URL = "https://api.adsb.lol"
+USER_AGENT = "SkyGuard-Risk-Monitor-Worker/1.0 (https://github.com/skyguard-risk-monitor; open-source-research)"
+CACHE_TTL_SECONDS = "8"
+ALLOWED_ORIGIN = "*"
