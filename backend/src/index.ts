@@ -596,9 +596,14 @@ app.get('/api/weather', apiSensitiveLimiter, async (req, res) => {
 
 // Serve built frontend in local production mode
 const frontendDist = path.join(ROOT_DIR, 'frontend', 'dist');
+const frontendHtmlLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 120,
+  message: { error: 'Too many frontend requests' },
+});
 if (fs.existsSync(frontendDist)) {
   app.use(staticFileLimiter, express.static(frontendDist));
-  app.get('*', staticFileLimiter, (_req, res) => {
+  app.get('*', frontendHtmlLimiter, (_req, res) => {
     res.sendFile(path.join(frontendDist, 'index.html'));
   });
 }
