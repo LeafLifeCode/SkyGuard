@@ -151,19 +151,20 @@ describe('Quota-Aware Data Scheduler', () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       seenUrls.push(url);
+      const hostname = new URL(url).hostname;
       const headers = new Headers(init?.headers);
       seenUserAgents.push(headers.get('user-agent') ?? '');
 
-      if (url.includes('opensky-network.org')) {
+      if (hostname === 'opensky-network.org') {
         return new Response('Rate limited', {
           status: 429,
           headers: { 'Retry-After': '180' },
         });
       }
-      if (url.includes('opendata.adsb.fi')) {
+      if (hostname === 'opendata.adsb.fi') {
         return new Response('adsb.fi 429', { status: 429 });
       }
-      if (url.includes('api.airplanes.live')) {
+      if (hostname === 'api.airplanes.live') {
         return new Response(
           JSON.stringify({
             ac: [{ hex: '800123', flight: 'AIC101', lat: 28.6, lon: 77.2, alt_baro: 32000, gs: 450, track: 90 }],
@@ -210,7 +211,12 @@ describe('Quota-Aware Data Scheduler', () => {
     expect(degradedOk).toBe(true);
     expect(gov.breakers.adsb_fi.getState()).toBe('open');
     expect(gov.breakers.airplanes_live.getState()).toBe('closed');
-    expect(seenUrls.some((u) => u.includes('api.airplanes.live/v2/point/'))).toBe(true);
+    expect(
+      seenUrls.some((u) => {
+        const parsed = new URL(u);
+        return parsed.hostname === 'api.airplanes.live' && parsed.pathname.startsWith('/v2/point/');
+      })
+    ).toBe(true);
     expect(seenUserAgents.every((ua) => ua === 'SkyGuard-DegradedTest/1.0')).toBe(true);
 
     // Both prior global snapshot and degraded viewport aircraft are present; global is stale

@@ -12,7 +12,6 @@
 #>
 [CmdletBinding()]
 param(
-  [switch]$Share,
   [switch]$Stop,
   [switch]$NoBrowser
 )
@@ -100,7 +99,7 @@ function Stop-TrackedProcesses {
       $pidVal = 0
       if ([int]::TryParse($line.Trim(), [ref]$pidVal) -and $pidVal -gt 0) {
         $existing = Get-Process -Id $pidVal -ErrorAction SilentlyContinue
-        if ($existing -and ($existing.ProcessName -match 'node|cloudflared')) {
+        if ($existing -and ($existing.ProcessName -match 'node')) {
           Stop-Process -Id $pidVal -Force -ErrorAction SilentlyContinue
         }
       }
@@ -124,19 +123,6 @@ function Refresh-SessionPath {
   $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
   $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
   $env:Path = "$machinePath;$userPath"
-}
-
-function Find-Cloudflared {
-  $cmd = Get-Command 'cloudflared' -ErrorAction SilentlyContinue
-  if ($cmd) { return $cmd.Source }
-  $candidates = @(
-    'C:\Program Files (x86)\cloudflared\cloudflared.exe',
-    'C:\Program Files\cloudflared\cloudflared.exe'
-  )
-  foreach ($c in $candidates) {
-    if (Test-Path $c) { return $c }
-  }
-  return $null
 }
 
 function Test-PortFree {
@@ -414,7 +400,7 @@ Save-PidFile
 Write-Info "Backend PID $($backendProc.Id) started on port $selectedPort (logs: logs/backend.log)."
 
 # ---------------------------------------------------------------------------
-# [5/5] Poll health endpoint & open browser (+ optional Cloudflare tunnel)
+# [5/5] Poll health endpoint & open browser
 # ---------------------------------------------------------------------------
 Write-Step '5/5' 'Waiting for SkyGuard health check (up to 60s)...'
 
@@ -450,58 +436,10 @@ try {
     Start-Process $appUrl | Out-Null
   }
 
-  $publicUrl = $null
-  if ($Share) {
-    $cfPath = Find-Cloudflared
-    if (-not $cfPath) {
-      Write-Warn 'cloudflared was not found on PATH.'
-      $wingetCmd = Get-Command 'winget' -ErrorAction SilentlyContinue
-      if ($wingetCmd -and (Confirm-YesNo -Prompt 'Install cloudflared via official winget (Cloudflare.cloudflared)?' -DefaultYes $true)) {
-        & winget install --id Cloudflare.cloudflared -e --source winget --accept-package-agreements --accept-source-agreements
-        Refresh-SessionPath
-        $cfPath = Find-Cloudflared
-      } else {
-        Write-Info 'Skipping Cloudflare Quick Tunnel. Install manually from:'
-        Write-Host '  https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/' -ForegroundColor Yellow
-      }
-    }
-
-    if ($cfPath) {
-      $cfOutLog = Join-Path $LogsDir 'cloudflared.log'
-      $cfErrLog = Join-Path $LogsDir 'cloudflared-error.log'
-      $cfProc = Start-Process -FilePath $cfPath `
-        -ArgumentList @('tunnel', '--url', $appUrl) `
-        -WorkingDirectory $RootDir `
-        -RedirectStandardOutput $cfOutLog `
-        -RedirectStandardError $cfErrLog `
-        -NoNewWindow `
-        -PassThru
-      $script:ChildProcesses.Add($cfProc)
-      Save-PidFile
-
-      Write-Info 'Starting Cloudflare Quick Tunnel...'
-      $cfDeadline = (Get-Date).AddSeconds(20)
-      while ((Get-Date) -lt $cfDeadline -and -not $cfProc.HasExited) {
-        $combined = ''
-        if (Test-Path $cfOutLog) { $combined += (Get-Content -Path $cfOutLog -Raw -ErrorAction SilentlyContinue) }
-        if (Test-Path $cfErrLog) { $combined += (Get-Content -Path $cfErrLog -Raw -ErrorAction SilentlyContinue) }
-        if ($combined -match '(https://[a-z0-9-]+\.trycloudflare\.com)') {
-          $publicUrl = $Matches[1]
-          break
-        }
-        Start-Sleep -Milliseconds 500
-      }
-    }
-  }
-
   Write-Host ''
   Write-Host '============================================================' -ForegroundColor Green
   Write-Host "  SkyGuard Risk Monitor is running!" -ForegroundColor Green
   Write-Host "  Local URL : $appUrl" -ForegroundColor White
-  if ($publicUrl) {
-    Write-Host "  Public URL: $publicUrl" -ForegroundColor Cyan
-    Write-Host '  WARNING   : This public link exposes the app and shares your API credit budget.' -ForegroundColor Yellow
-  }
   Write-Host '  Logs      : logs\backend.log' -ForegroundColor Gray
   Write-Host '  Press Ctrl+C to stop all servers cleanly.' -ForegroundColor Gray
   Write-Host '============================================================' -ForegroundColor Green

@@ -38,7 +38,7 @@ SkyGuard Risk Monitor is an open-source research tool for aviation accident-prev
                                          (global / region / country)
                                                    │
                                                    ▼
-                                         Express API (:3001) / Worker
+                                         Express API (127.0.0.1:3001)
                                                    │
                                                    ▼
                                     React + Leaflet Frontend (:5173)
@@ -52,13 +52,23 @@ SkyGuard Risk Monitor is an open-source research tool for aviation accident-prev
 
 ---
 
+## Local Use Only
+
+SkyGuard Risk Monitor is built for **local-only** use on your own machine (`127.0.0.1` / `localhost`).
+
+- The backend binds strictly to `127.0.0.1` by default (non-loopback `HOST` overrides are ignored unless `ALLOW_REMOTE=true` is explicitly set, which prints a security warning).
+- CORS is restricted to the app's own `localhost` / `127.0.0.1` origins, and the server applies baseline security headers (`X-Content-Type-Options`, `Referrer-Policy`, `Content-Security-Policy`) and per-IP rate limiting.
+- **Bring-your-own-key**: Each user must supply their own free [OpenSky Network](https://opensky-network.org/) OAuth2 API client in `.env` (never committed). OpenSky free accounts are for **research and non-commercial use only**. Without credentials, SkyGuard falls back to anonymous mode (`400 credits/day`) and `adsb.lol` / `adsb.fi`.
+
+---
+
 ## Quick Start
 
 1. **Download**: Clone or download the ZIP from GitHub and extract it.
 2. **Double-click**:
-   - **Windows**: Double-click [`install-and-run.bat`](install-and-run.bat) (optional flags: `-Share` for a Cloudflare Quick Tunnel, `-Stop` to stop leftover servers).
-   - **macOS / Linux**: Run `./start.sh` (optional flags: `--share`, `--stop`).
-3. **Done**: The launcher checks prerequisites (offering official `winget` / `brew` install only if you confirm), caches dependencies, guides `.env` setup, starts SkyGuard on a free port, and opens your browser automatically.
+   - **Windows**: Double-click [`install-and-run.bat`](install-and-run.bat) (optional flag: `-Stop` to stop leftover servers).
+   - **macOS / Linux**: Run `./start.sh` (optional flag: `--stop`).
+3. **Done**: The launcher checks prerequisites (offering official `winget` / `brew` install only if you confirm), caches dependencies, guides `.env` setup, starts SkyGuard on a free `127.0.0.1` port, and opens your browser automatically.
 
 > **Transparency Note:** The launcher scripts only invoke official package managers (`winget`, Homebrew, `npm`) after explicit `Y/N` confirmation and download nothing else.
 
@@ -68,8 +78,7 @@ SkyGuard Risk Monitor is an open-source research tool for aviation accident-prev
 ### Prerequisites
 
 - **Node.js 20+** and **npm**
-- *(Optional)* An [OpenSky Network](https://opensky-network.org/) OAuth2 API client (without it, SkyGuard runs in anonymous mode with 400 credits/day and displays an `Anonymous: 400 credits/day` badge)
-- *(Optional)* `cloudflared` for sharing via Cloudflare Quick Tunnel
+- *(Optional)* Your own free [OpenSky Network](https://opensky-network.org/) OAuth2 API client for research/non-commercial use (without it, SkyGuard runs in anonymous mode with 400 credits/day and displays an `Anonymous: 400 credits/day` badge)
 
 ### Local Setup
 
@@ -90,7 +99,7 @@ cp .env.example .env
 npm test
 npm run lint
 
-# 5. Start development servers (backend :3001 + Vite :5173)
+# 5. Start development servers (backend 127.0.0.1:3001 + Vite :5173)
 npm run dev
 ```
 
@@ -100,16 +109,6 @@ Enable the pre-commit secret scanner before committing:
 git config core.hooksPath .githooks
 ```
 
-### Optional Cloudflare Sharing
-
-- **Quick Tunnel (no account needed)**:
-  ```bash
-  npm run build
-  npm run share
-  ```
-  Prints an ephemeral `https://*.trycloudflare.com` URL.
-- **Cloudflare Pages + Worker**: See [docs/cloudflare-deployment.md](docs/cloudflare-deployment.md).
-
 </details>
 
 ---
@@ -118,6 +117,8 @@ git config core.hooksPath .githooks
 
 | Variable / File | Default | Description |
 | :--- | :--- | :--- |
+| `HOST` | `127.0.0.1` | Bind address (non-loopback overrides are ignored unless `ALLOW_REMOTE=true`) |
+| `ALLOW_REMOTE` | `false` | Must be `true` to allow binding to a non-loopback `HOST` (not recommended) |
 | `PORT` | `3001` | Backend Express server port |
 | `ADSB_LOL_BASE_URL` | `https://api.adsb.lol` | `adsb.lol` API base URL |
 | `ADSB_LOL_API_KEY` | *(empty)* | Optional feeder/sponsor key to raise `adsb.lol` daily limits |
@@ -127,7 +128,6 @@ git config core.hooksPath .githooks
 | `OPENSKY_CLIENT_SECRET` | *(empty)* | OpenSky OAuth2 client secret (never commit) |
 | `OPENSKY_CREDENTIALS_FILE` | *(empty)* | Optional path to downloaded OpenSky `credentials.json` |
 | `ENABLE_GLOBAL_SWEEP` | `false` | Enables background 20-hub global sweeping (use with sponsor key) |
-| `VITE_API_BASE_URL` | *(empty)* | Frontend API base URL when hosted separately (e.g. Cloudflare Pages + Worker) |
 | `config/risk-profiles.json` | — | Risk weights, speed/vertical-rate envelopes, and confidence penalties |
 | `config/region-tiles.json` | — | Regional polling hub coordinates and radii |
 
@@ -137,18 +137,26 @@ Polling intervals can also be adjusted at runtime in the **Settings** tab (globa
 
 ## Data Attribution
 
-- **adsb.lol**: Live aircraft telemetry © [adsb.lol](https://api.adsb.lol) contributors, licensed under the **Open Database License (ODbL) 1.0** ([opendatacommons.org/licenses/odbl/1-0](https://opendatacommons.org/licenses/odbl/1-0/)). Under ODbL 1.0 share-alike terms, **exported CSVs and derivative databases inherit this license** and must also be shared under ODbL 1.0.
-- **OpenSky Network**: Live state vectors © [The OpenSky Network](https://opensky-network.org/), used under OpenSky's non-commercial research and educational terms.
+- **adsb.lol**: Live aircraft telemetry © [adsb.lol](https://api.adsb.lol) contributors, licensed under the **Open Database License (ODbL) 1.0** ([opendatacommons.org/licenses/odbl/1-0](https://opendatacommons.org/licenses/odbl/1-0/)). Under ODbL 1.0 share-alike terms, **exported CSV recordings may be derived data under ODbL 1.0** (inheriting share-alike obligations) and **should not be committed** to this repository (`recordings/` and `*.csv` are gitignored).
+- **OpenSky Network**: Live state vectors © [The OpenSky Network](https://opensky-network.org/), used under OpenSky's non-commercial research and educational terms (bring-your-own free account).
 - **Open-Meteo**: Optional surface wind and temperature context © [Open-Meteo](https://open-meteo.com/), licensed under **CC BY 4.0**.
 
 See [NOTICE](NOTICE) for full data licensing details.
 
 ---
 
+## How Risk Scores Are Calculated
+
+SkyGuard computes an experimental `0–100` score per aircraft by evaluating 6 weighted telemetry factors against profile-specific envelopes in `config/risk-profiles.json` (`emergencySquawk`, `abnormalVerticalRate`, `lowAltHighDescent`, `suddenDeviation`, `speedEnvelope`, `erraticPath`). Most non-emergency factors require persistence across 2–4 consecutive samples to reduce single-packet noise, and low-altitude descent alerts are suppressed on stabilized airport approaches. A separate `5–100` confidence score penalizes MLAT/TIS-B sources, stale positions, and low ADS-B integrity (`NIC`/`NACp`/`SIL`); when confidence is below `75%`, non-emergency risk points are scaled down proportionally. See [docs/RISK_MODEL.md](docs/RISK_MODEL.md) for exact formulas.
+
+**Risk scores are experimental research heuristics — not accusations**, and do not imply pilot error, mechanical fault, or regulatory violation.
+
+---
+
 ## Limitations & Disclaimer
 
 - **Experimental model**: Risk scores are heuristic and under active development.
-- **Incomplete or inaccurate ADS-B data**: Telemetry may be delayed, incomplete, noisy (MLAT/TIS-B), or erroneous; never rely on it for operational decisions.
+- **Incomplete or inaccurate ADS-B data**: Telemetry may be delayed, incomplete, noisy (MLAT/TIS-B), or erroneous; accountability cannot be accurately determined from ADS-B alone, and you should never rely on it for operational decisions.
 - **Private flights**: Flights flagged `PRIVATE` are shown strictly for research and situational awareness; owner details are never queried or displayed.
 - **Not for operational or emergency use**: SkyGuard is **NOT certified** for air-traffic-control, safety-critical, or emergency-response use, and **cannot contact rescue services**.
 

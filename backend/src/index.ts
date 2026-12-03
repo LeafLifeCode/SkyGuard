@@ -10,7 +10,7 @@ import { CountryPoller } from './countryPoller.js';
 import { loadCountriesGeoJson, pointInCountry, resolveDefaultCountriesPath } from './geoCountries.js';
 import { GlobalPoller } from './globalPoller.js';
 import { GlobalFlightStore, parseBBox } from './globalStore.js';
-import { assertGitignoreSafety, loadOpenSkyCredentials } from './openskyAuth.js';
+import { assertGitignoreSafety, loadOpenSkyCredentials, redactSecrets } from './openskyAuth.js';
 import { OpenSkyBudgetGovernor } from './quotaGovernor.js';
 import { QuotaScheduler } from './quotaScheduler.js';
 import {
@@ -20,7 +20,16 @@ import {
   OpenSkyAdapter,
 } from './providers.js';
 import { RegionPoller, type RegionTilesConfig } from './regionPoller.js';
-import { scoreAircraft, type ProfileId, type ProfileSelection, type RawAircraft, type RiskProfilesConfig, type ScoredAircraft } from './riskEngine.js';
+import { type ProfileId, type RawAircraft, type RiskProfilesConfig } from './riskEngine.js';
+import {
+  createAllowedOrigins,
+  createCorsOptions,
+  createRateLimiter,
+  resolveBindHost,
+  safeFetchJson,
+  securityHeadersMiddleware,
+  validateAircraftType,
+} from './security.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -48,6 +57,11 @@ if (!openSkyCreds.configured) {
 }
 
 const PORT = Number(process.env.PORT || 3001);
+const bindConfig = resolveBindHost(process.env);
+if (bindConfig.warning) {
+  console.warn(`[Security] ${bindConfig.warning}`);
+}
+const BIND_HOST = bindConfig.host;
 const ADSB_LOL_BASE_URL = process.env.ADSB_LOL_BASE_URL || 'https://api.adsb.lol';
 const ADSB_LOL_API_KEY = process.env.ADSB_LOL_API_KEY || '';
 const USER_AGENT =
@@ -144,10 +158,20 @@ const countryPoller = new CountryPoller(countriesList, {
 const globalStore = new GlobalFlightStore(proxy, getProfiles);
 
 const weatherCache = new Map<string, { data: unknown; expiresAt: number }>();
+const weatherInFlight = new Map<string, Promise<unknown>>();
+const WEATHER_ALLOWED_HOSTS = new Set(['api.open-meteo.com']);
 
 const app = express();
-app.use(cors());
-app.use(express.json());
+app.disable('x-powered-by');
+app.use(securityHeadersMiddleware);
+app.use(cors(createCorsOptions(createAllowedOrigins(PORT))));
+app.use(express.json({ limit: '100kb' }));
+
+const apiGeneralLimiter = createRateLimiter({ windowMs: 60_000, max: 300 });
+const apiSensitiveLimiter = createRateLimiter({ windowMs: 60_000, max: 60 });
+const staticFileLimiter = createRateLimiter({ windowMs: 60_000, max: 120 });
+
+app.use('/api', apiGeneralLimiter);
 
 function sendCompressedJson(req: Request, res: Response, payload: unknown): void {
   const json = JSON.stringify(payload);
@@ -319,20 +343,19 @@ app.get('/api/flights', (req, res) => {
       compact,
       fetchedAt: stats.lastSweepAt ?? Date.now(),
       backoffActive: Date.now() < proxyStatus.backoffUntil,
-      warning: proxyStatus.lastError ? `Upstream note: ${proxyStatus.lastError}` : null,
+      warning: proxyStatus.lastError ? 'Upstream data temporarily unavailable' : null,
       attribution: 'Data © adsb.lol contributors, licensed under ODbL 1.0',
     },
   });
 });
 
-app.get('/api/profiles', (_req, res) => {
-  const configPath = path.join(ROOT_DIR, 'config', 'risk-profiles.json');
-  try {
-    const raw = fs.readFileSync(configPath, 'utf-8');
-    res.type('application/json').send(raw);
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to load risk-profiles.json', detail: String(err) });
+app.get('/api/profiles', apiSensitiveLimiter, (_req, res) => {
+  const profiles = getProfiles();
+  if (!profiles) {
+    res.status(500).json({ error: 'Failed to load risk profiles' });
+    return;
   }
+  res.json(profiles);
 });
 
 function buildServerClusters(
@@ -500,22 +523,29 @@ app.get('/api/callsign/:cs', (req, res) => {
   res.json({ ac: rec ? [rec.raw] : [] });
 });
 
-app.get('/api/type/:type', async (req, res) => {
-  const type = req.params.type.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8);
-  if (!type) {
+app.get('/api/type/:type', apiSensitiveLimiter, (req, res) => {
+  let type: string;
+  try {
+    type = validateAircraftType(req.params.type);
+  } catch {
     res.status(400).json({ error: 'Invalid aircraft type' });
     return;
   }
-  try {
-    const result = await proxy.fetchJson(`/v2/type/${type}`, 8000);
-    res.json(result.data);
-  } catch (err) {
-    res.status(502).json({ error: err instanceof Error ? err.message : String(err), ac: [] });
-  }
+  const snap = globalPoller.query();
+  const target = type.toUpperCase();
+  const matches = snap.ac.filter((a) => a.t?.toUpperCase() === target);
+  res.json({
+    ac: matches,
+    meta: {
+      cached: true,
+      stale: snap.stale,
+      fetchedAt: snap.fetchedAt,
+    },
+  });
 });
 
 // Optional weather monitoring endpoint (Open-Meteo, free, no API key required)
-app.get('/api/weather', async (req, res) => {
+app.get('/api/weather', apiSensitiveLimiter, async (req, res) => {
   const lat = clampNumber(req.query.lat, -90, 90, 51.5074).toFixed(2);
   const lon = clampNumber(req.query.lon, -180, 180, -0.1278).toFixed(2);
   const key = `${lat},${lon}`;
@@ -526,33 +556,59 @@ app.get('/api/weather', async (req, res) => {
   }
 
   try {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code&wind_speed_unit=kn`;
-    const response = await fetch(url, {
-      headers: { 'User-Agent': USER_AGENT },
-    });
-    if (!response.ok) {
-      throw new Error(`Open-Meteo HTTP ${response.status}`);
+    let pending = weatherInFlight.get(key);
+    if (!pending) {
+      const url = new URL('/v1/forecast', 'https://api.open-meteo.com');
+      url.searchParams.set('latitude', lat);
+      url.searchParams.set('longitude', lon);
+      url.searchParams.set(
+        'current',
+        'temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,weather_code'
+      );
+      url.searchParams.set('wind_speed_unit', 'kn');
+
+      pending = safeFetchJson<unknown>(url, {
+        headers: { 'User-Agent': USER_AGENT },
+        allowedHosts: WEATHER_ALLOWED_HOSTS,
+        timeoutMs: 8000,
+        maxBytes: 512 * 1024,
+      }).finally(() => {
+        weatherInFlight.delete(key);
+      });
+      weatherInFlight.set(key, pending);
     }
-    const payload = await response.json();
+
+    const payload = await pending;
+    if (weatherCache.size > 500) {
+      const now = Date.now();
+      for (const [k, entry] of weatherCache.entries()) {
+        if (now >= entry.expiresAt) weatherCache.delete(k);
+      }
+    }
     weatherCache.set(key, { data: payload, expiresAt: Date.now() + 180_000 });
     res.json(payload);
   } catch (err) {
-    res.status(502).json({
-      error: 'Weather service unavailable',
-      detail: err instanceof Error ? err.message : String(err),
-    });
+    const msg = err instanceof Error ? err.message : 'Upstream error';
+    console.warn('[Weather] Upstream fetch failed:', redactSecrets(msg, [ADSB_LOL_API_KEY, openSkyCreds.clientSecret]));
+    res.status(502).json({ error: 'Weather service unavailable' });
   }
 });
 
-// Serve built frontend in production / Cloudflare Quick Tunnel mode
+// Serve built frontend in local production mode
 const frontendDist = path.join(ROOT_DIR, 'frontend', 'dist');
 if (fs.existsSync(frontendDist)) {
-  app.use(express.static(frontendDist));
-  app.get('*', (_req, res) => {
+  app.use(staticFileLimiter, express.static(frontendDist));
+  app.get('*', staticFileLimiter, (_req, res) => {
     res.sendFile(path.join(frontendDist, 'index.html'));
   });
 }
 
-app.listen(PORT, () => {
-  console.log(`SkyGuard Risk Monitor backend listening on http://localhost:${PORT}`);
+app.use((err: unknown, _req: Request, res: Response, _next: express.NextFunction) => {
+  const msg = err instanceof Error ? err.message : 'Unexpected error';
+  console.error('[Server] Request error:', redactSecrets(msg, [ADSB_LOL_API_KEY, openSkyCreds.clientSecret]));
+  res.status(500).json({ error: 'Internal server error' });
+});
+
+app.listen(PORT, BIND_HOST, () => {
+  console.log(`SkyGuard Risk Monitor backend listening on http://${BIND_HOST}:${PORT}`);
 });

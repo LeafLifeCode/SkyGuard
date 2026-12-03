@@ -1,3 +1,13 @@
+import {
+  assertAllowedProviderUrl,
+  buildUpstreamProviderUrl,
+  DEFAULT_MAX_RESPONSE_BYTES,
+  DEFAULT_UPSTREAM_TIMEOUT_MS,
+  parseValidatedAdsbPath,
+  safeFetchJson,
+  type AdsbPathQuery,
+} from './security.js';
+
 export interface CacheEntry<T = unknown> {
   data: T;
   fetchedAt: number;
@@ -23,7 +33,7 @@ export interface ProxyResult<T = unknown> {
 }
 
 /**
- * Caching + exponential-backoff proxy for the adsb.lol REST API.
+ * Caching + exponential-backoff proxy for allowlisted ADS-B REST APIs.
  * Deduplicates concurrent requests for the same key and falls back
  * to stale cached responses when upstream is temporarily unavailable.
  */
@@ -32,6 +42,9 @@ export class AdsbProxyClient {
   private readonly userAgent: string;
   private readonly apiKey?: string;
   private readonly cacheTtlMs: number;
+  private readonly timeoutMs: number;
+  private readonly maxBytes: number;
+  private readonly fetchFn?: typeof fetch;
   private readonly cache = new Map<string, CacheEntry>();
   private readonly inFlight = new Map<string, Promise<ProxyResult>>();
 
@@ -45,13 +58,20 @@ export class AdsbProxyClient {
     userAgent?: string;
     apiKey?: string;
     cacheTtlMs?: number;
+    timeoutMs?: number;
+    maxBytes?: number;
+    fetchFn?: typeof fetch;
   }) {
-    this.baseUrl = (options?.baseUrl ?? 'https://api.adsb.lol').replace(/\/+$/, '');
+    const rawBase = (options?.baseUrl ?? 'https://api.adsb.lol').replace(/\/+$/, '');
+    this.baseUrl = assertAllowedProviderUrl(rawBase).origin;
     this.userAgent =
       options?.userAgent ??
       'SkyGuard-Risk-Monitor/1.0 (https://github.com/skyguard-risk-monitor; open-source-research)';
     this.apiKey = options?.apiKey?.trim() || undefined;
     this.cacheTtlMs = options?.cacheTtlMs ?? 7000;
+    this.timeoutMs = options?.timeoutMs ?? DEFAULT_UPSTREAM_TIMEOUT_MS;
+    this.maxBytes = options?.maxBytes ?? DEFAULT_MAX_RESPONSE_BYTES;
+    this.fetchFn = options?.fetchFn;
   }
 
   getStatus(): ProxyStatus {
@@ -65,9 +85,17 @@ export class AdsbProxyClient {
     };
   }
 
-  async fetchJson<T = unknown>(path: string, ttlMs = this.cacheTtlMs): Promise<ProxyResult<T>> {
+  async fetchJson<T = unknown>(
+    pathOrQuery: string | AdsbPathQuery,
+    ttlMs = this.cacheTtlMs
+  ): Promise<ProxyResult<T>> {
+    const query =
+      typeof pathOrQuery === 'string' ? parseValidatedAdsbPath(pathOrQuery) : pathOrQuery;
+    const targetUrl = buildUpstreamProviderUrl(this.baseUrl, query);
+    const cacheKey = targetUrl.pathname;
+
     const now = Date.now();
-    const existing = this.cache.get(path) as CacheEntry<T> | undefined;
+    const existing = this.cache.get(cacheKey) as CacheEntry<T> | undefined;
 
     if (existing && now < existing.expiresAt) {
       return {
@@ -90,35 +118,31 @@ export class AdsbProxyClient {
           warning: `Upstream backoff active until ${new Date(this.backoffUntil).toISOString()}; serving stale cache.`,
         };
       }
-      throw new Error(
-        `Upstream rate-limit/error backoff active until ${new Date(this.backoffUntil).toISOString()}`
-      );
+      throw new Error('Upstream backoff active');
     }
 
-    const pending = this.inFlight.get(path) as Promise<ProxyResult<T>> | undefined;
+    const pending = this.inFlight.get(cacheKey) as Promise<ProxyResult<T>> | undefined;
     if (pending) {
       return pending;
     }
 
-    const requestPromise = this.executeFetch<T>(path, ttlMs, existing);
-    this.inFlight.set(path, requestPromise);
+    const requestPromise = this.executeFetch<T>(query, targetUrl, cacheKey, ttlMs, existing);
+    this.inFlight.set(cacheKey, requestPromise);
 
     try {
       return await requestPromise;
     } finally {
-      this.inFlight.delete(path);
+      this.inFlight.delete(cacheKey);
     }
   }
 
   private async executeFetch<T>(
-    path: string,
+    query: AdsbPathQuery,
+    targetUrl: URL,
+    cacheKey: string,
     ttlMs: number,
     staleFallback?: CacheEntry<T>
   ): Promise<ProxyResult<T>> {
-    const url = `${this.baseUrl}${path}`;
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 9000);
-
     try {
       const headers: Record<string, string> = {
         Accept: 'application/json',
@@ -127,16 +151,13 @@ export class AdsbProxyClient {
       if (this.apiKey) {
         headers['x-api-key'] = this.apiKey;
       }
-      const response = await fetch(url, {
+
+      const data = await safeFetchJson<T>(targetUrl, {
         headers,
-        signal: controller.signal,
+        timeoutMs: this.timeoutMs,
+        maxBytes: this.maxBytes,
+        fetchFn: this.fetchFn,
       });
-
-      if (!response.ok) {
-        throw new Error(`adsb.lol HTTP ${response.status} ${response.statusText}`);
-      }
-
-      const data = (await response.json()) as T;
       const fetchedAt = Date.now();
 
       this.consecutiveErrors = 0;
@@ -145,7 +166,7 @@ export class AdsbProxyClient {
       this.lastError = null;
 
       this.pruneCacheIfLarge();
-      this.cache.set(path, {
+      this.cache.set(cacheKey, {
         data,
         fetchedAt,
         expiresAt: fetchedAt + ttlMs,
@@ -159,7 +180,7 @@ export class AdsbProxyClient {
         backoffActive: false,
       };
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = err instanceof Error ? err.message : 'Upstream request failed';
       this.consecutiveErrors += 1;
       this.lastError = message;
 
@@ -174,40 +195,41 @@ export class AdsbProxyClient {
           stale: true,
           fetchedAt: staleFallback.fetchedAt,
           backoffActive: true,
-          warning: `Upstream error (${message}); serving stale cached data.`,
+          warning: 'Upstream temporarily unavailable; serving stale cached data.',
         };
       }
 
-      // Fallback to opendata.adsb.fi for point/radius queries when adsb.lol is rate-limited (429)
-      const pointMatch = path.match(/^\/v2\/point\/([^/]+)\/([^/]+)\/([^/]+)$/);
-      if (pointMatch) {
+      // Fallback to opendata.adsb.fi for validated point/radius queries
+      if (query.kind === 'point') {
         try {
-          const [, lat, lon, dist] = pointMatch;
-          const fiUrl = `https://opendata.adsb.fi/api/v2/lat/${lat}/lon/${lon}/dist/${dist}`;
-          const fiRes = await fetch(fiUrl, {
+          const fiUrl = assertAllowedProviderUrl(
+            new URL(
+              `/api/v2/lat/${query.lat.toFixed(4)}/lon/${query.lon.toFixed(4)}/dist/${Math.round(query.radiusNm)}`,
+              'https://opendata.adsb.fi'
+            )
+          );
+          const fiData = await safeFetchJson<T>(fiUrl, {
             headers: { Accept: 'application/json', 'User-Agent': this.userAgent },
+            timeoutMs: this.timeoutMs,
+            maxBytes: this.maxBytes,
+            fetchFn: this.fetchFn,
           });
-          if (fiRes.ok) {
-            const fiData = (await fiRes.json()) as T;
-            const fetchedAt = Date.now();
-            this.cache.set(path, { data: fiData, fetchedAt, expiresAt: fetchedAt + ttlMs });
-            return {
-              data: fiData,
-              cached: false,
-              stale: false,
-              fetchedAt,
-              backoffActive: true,
-              warning: `adsb.lol rate-limited (${message}); using opendata.adsb.fi fallback.`,
-            };
-          }
+          const fetchedAt = Date.now();
+          this.cache.set(cacheKey, { data: fiData, fetchedAt, expiresAt: fetchedAt + ttlMs });
+          return {
+            data: fiData,
+            cached: false,
+            stale: false,
+            fetchedAt,
+            backoffActive: true,
+            warning: 'Primary upstream unavailable; using opendata.adsb.fi fallback.',
+          };
         } catch {
-          // ignore fallback error and throw original
+          // ignore fallback error and throw generic error below
         }
       }
 
-      throw new Error(`Failed to fetch ${path}: ${message}`);
-    } finally {
-      clearTimeout(timeout);
+      throw new Error(`Upstream fetch failed: ${message}`);
     }
   }
 

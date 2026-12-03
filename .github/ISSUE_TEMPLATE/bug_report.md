@@ -11,7 +11,7 @@ A clear and concise description of what the bug is.
 
 **To Reproduce**
 Steps to reproduce the behavior:
-1. Mode (Local dev / Production / Cloudflare Pages + Worker):
+1. Mode (Local dev / Production):
 2. Country / Region selected:
 3. Steps taken:
 4. Observed error or behavior:

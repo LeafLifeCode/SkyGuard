@@ -8,7 +8,6 @@
     "dev": "node scripts/dev.mjs",
     "build": "npm --prefix backend run build && npm --prefix frontend run build",
     "start": "node backend/dist/index.js",
-    "share": "node scripts/share.mjs",
     "test": "vitest run",
     "download:history": "node scripts/download-adsblol-history.mjs",
     "lint": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck && npm --prefix frontend run lint",

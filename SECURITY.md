@@ -1,8 +1,16 @@
 # Security Policy
 
+## Local-Use-Only Intent
+
+SkyGuard Risk Monitor is designed strictly for **local-only** execution on `127.0.0.1` (`localhost`). By default, the backend binds exclusively to loopback (`127.0.0.1`), restricts CORS to localhost origins, and does not include authentication or multi-tenant access controls. Do not expose SkyGuard to the public internet.
+
+## Research Only & No Warranty
+
+SkyGuard Risk Monitor is **for research and educational use only — not for operational, air-traffic-control, safety-critical, or emergency use**. This software is provided **"AS IS" without warranty of any kind**, express or implied, as stated in the [MIT License](LICENSE).
+
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability in SkyGuard Risk Monitor, please **do not** open a public GitHub issue. Instead, report it privately to the repository maintainers via GitHub Security Advisories (or direct maintainer contact) with:
+If you discover a security vulnerability in SkyGuard Risk Monitor, please **do not** open a public GitHub issue. Instead, report it privately by email to the project maintainers (see repository contact or send to `security@skyguard-risk-monitor.local` / GitHub Private Vulnerability Reporting) with:
 
 - A description of the vulnerability and potential impact
 - Steps to reproduce or a minimal proof of concept

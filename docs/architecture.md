@@ -11,7 +11,7 @@
                                          (global / region / country)
                                                    │
                                                    ▼
-                                         Express API (:3001) / Worker
+                                         Express API (:3001)
                                                    │
                                                    ▼
                                     React + Leaflet Frontend (:5173)
@@ -33,5 +33,3 @@
 3. **Experimental Risk Engine (`backend/src/riskEngine.ts`, `frontend/src/engine/riskEngine.ts`)**:
    - Evaluates 6 telemetry risk factors against [`config/risk-profiles.json`](../config/risk-profiles.json).
    - Offloads batch scoring in the browser to `frontend/src/workers/scoringWorker.ts`.
-4. **Optional Edge Deployment (`worker/src/index.ts`)**:
-   - Cloudflare Worker proxy with edge caching (`caches.default`) and viewport `bbox` filtering for Cloudflare Pages deployments. See [cloudflare-deployment.md](cloudflare-deployment.md).

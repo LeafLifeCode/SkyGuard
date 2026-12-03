@@ -7,7 +7,6 @@ dist/
 build/
 .vite/
 coverage/
-.wrangler/
 
 # Secrets & environment
 .env
@@ -23,10 +22,15 @@ data/quota-state.json
 *quota-state*.json
 *.log
 logs/
+*.pids
 *.cache
 .cache/
 .setup-cache/
 .setup-cache
+
+# Recorded flight data (may be ODbL 1.0 derived data)
+recordings/
+*.csv
 
 # OS & editor junk
 .DS_Store

@@ -13,18 +13,16 @@ HASH_FILE="$CACHE_DIR/lockfiles.sha256"
 ENV_FILE="$ROOT_DIR/.env"
 ENV_EXAMPLE="$ROOT_DIR/.env.example"
 
-SHARE=0
 STOP_ONLY=0
 NO_BROWSER=0
 
 for arg in "$@"; do
   case "$arg" in
-    --share|-Share) SHARE=1 ;;
     --stop|-Stop) STOP_ONLY=1 ;;
     --no-browser|-NoBrowser) NO_BROWSER=1 ;;
     *)
       echo "Unknown option: $arg"
-      echo "Usage: ./start.sh [--share] [--stop]"
+      echo "Usage: ./start.sh [--stop] [--no-browser]"
       exit 1
       ;;
   esac
@@ -310,42 +308,10 @@ if [ "$NO_BROWSER" -eq 0 ]; then
   fi
 fi
 
-PUBLIC_URL=""
-if [ "$SHARE" -eq 1 ]; then
-  if ! command -v cloudflared >/dev/null 2>&1; then
-    warn "cloudflared was not found on PATH."
-    if [ "$(uname -s)" = "Darwin" ] && command -v brew >/dev/null 2>&1; then
-      if confirm_yn "Install cloudflared via Homebrew (brew install cloudflared)?" "Y"; then
-        brew install cloudflared
-      fi
-    else
-      info "Install cloudflared from: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/"
-    fi
-  fi
-
-  if command -v cloudflared >/dev/null 2>&1; then
-    CF_LOG="$LOGS_DIR/cloudflared.log"
-    cloudflared tunnel --url "$APP_URL" >"$CF_LOG" 2>&1 &
-    CF_PID=$!
-    CHILD_PIDS+=("$CF_PID")
-    printf '%s\n' "$CF_PID" >> "$PID_FILE"
-    info "Starting Cloudflare Quick Tunnel..."
-    for _ in $(seq 1 40); do
-      PUBLIC_URL="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$CF_LOG" | head -n1 || true)"
-      if [ -n "$PUBLIC_URL" ]; then break; fi
-      sleep 0.5
-    done
-  fi
-fi
-
 echo ""
 echo "============================================================"
 printf "  ${GREEN}SkyGuard Risk Monitor is running!${NC}\n"
 echo "  Local URL : $APP_URL"
-if [ -n "$PUBLIC_URL" ]; then
-  printf "  Public URL: ${CYAN}%s${NC}\n" "$PUBLIC_URL"
-  printf "  ${YELLOW}WARNING   : This public link exposes the app and shares your API credit budget.${NC}\n"
-fi
 echo "  Logs      : logs/backend.log"
 echo "  Press Ctrl+C to stop all servers cleanly."
 echo "============================================================"
